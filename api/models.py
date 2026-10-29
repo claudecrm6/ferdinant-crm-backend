@@ -1,3 +1,4 @@
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.utils import timezone
 import secrets
@@ -33,6 +34,14 @@ class Course(models.Model):
     )
     name = models.CharField(max_length=100)
     price = models.IntegerField(default=500000)
+    # O'qituvchi ulushi (foizda, 0–100). Oylik bo'limida o'qituvchi oyligi:
+    # kurs tushumi × teacher_percent / 100. Doimiy saqlanadi.
+    teacher_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
 
     def __str__(self):
         return self.name

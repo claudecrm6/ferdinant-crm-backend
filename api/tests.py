@@ -198,3 +198,70 @@ class TestAccessTests(TestCase):
         )
         self.assertEqual(r.status_code, 403)
         send.assert_not_called()
+
+
+class CourseTeacherPercentTests(TestCase):
+    """Kurs uchun o'qituvchi foizi: doimiy saqlanishi va 0–100 tekshiruvi."""
+
+    def setUp(self):
+        from .models import Course
+        self.Course = Course
+        self.user = CRMUser.objects.create(username="t1", password_hash="x")
+        self.session = CRMSession.objects.create(user=self.user)
+        self.client = APIClient()
+        self.client.cookies["crm_session"] = self.session.token
+
+    def create(self, **extra):
+        return self.client.post(
+            "/api/courses/", {"name": "Ingliz tili", "price": 500000, **extra}, format="json"
+        )
+
+    def test_default_percent_is_zero(self):
+        r = self.create()
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["teacher_percent"], 0)
+
+    def test_percent_is_persisted_and_returned_as_number(self):
+        r = self.create(teacher_percent=40.5)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["teacher_percent"], 40.5)
+        got = self.client.get("/api/courses/")
+        self.assertEqual(got.data[0]["teacher_percent"], 40.5)
+        self.assertEqual(float(self.Course.objects.get().teacher_percent), 40.5)
+
+    def test_boundaries_0_and_100_accepted(self):
+        self.assertEqual(self.create(teacher_percent=0).status_code, 201)
+        self.assertEqual(self.create(teacher_percent=100).status_code, 201)
+
+    def test_out_of_range_rejected(self):
+        for bad in (-1, -0.01, 100.01, 101, 1000):
+            r = self.create(teacher_percent=bad)
+            self.assertEqual(r.status_code, 400, bad)
+            self.assertIn("teacher_percent", r.data)
+        self.assertEqual(self.Course.objects.count(), 0)
+
+    def test_non_numeric_rejected(self):
+        self.assertEqual(self.create(teacher_percent="abc").status_code, 400)
+
+    def test_edit_updates_percent_and_invalid_edit_keeps_old(self):
+        cid = self.create(teacher_percent=30).data["id"]
+        ok = self.client.put(
+            f"/api/courses/{cid}/",
+            {"name": "Ingliz tili", "price": 500000, "teacher_percent": 55}, format="json",
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(float(self.Course.objects.get(pk=cid).teacher_percent), 55.0)
+        bad = self.client.put(
+            f"/api/courses/{cid}/",
+            {"name": "Ingliz tili", "price": 500000, "teacher_percent": 150}, format="json",
+        )
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(float(self.Course.objects.get(pk=cid).teacher_percent), 55.0)
+
+    def test_old_client_put_without_percent_does_not_reset_it(self):
+        cid = self.create(teacher_percent=25).data["id"]
+        r = self.client.put(
+            f"/api/courses/{cid}/", {"name": "Yangi nom", "price": 600000}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(float(self.Course.objects.get(pk=cid).teacher_percent), 25.0)

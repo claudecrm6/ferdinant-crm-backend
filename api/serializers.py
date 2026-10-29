@@ -9,6 +9,16 @@ class GroupSerializer(serializers.ModelSerializer):
 
 
 class CourseSerializer(serializers.ModelSerializer):
+    # 0–100 oralig'ida tekshiriladi; JSON'da string emas, son sifatida qaytadi.
+    teacher_percent = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=0,
+        max_value=100,
+        required=False,
+        coerce_to_string=False,
+    )
+
     class Meta:
         model = Course
         fields = '__all__'
