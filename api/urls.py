@@ -10,7 +10,7 @@ from .views import (
     telegram_send_debt_warning,
     telegram_send_group_debt_warning, telegram_send_current_lesson_warning,
     telegram_send_quiz_result, telegram_send_certificate,
-    test_check_access,
+    test_check_access, QuizTestViewSet,
 )
 
 router = DefaultRouter()
@@ -47,6 +47,10 @@ urlpatterns = [
 
     # Testga kirish — majburiy to'lov tekshiruvi (login talab qilinadi)
     path('tests/check-access/', test_check_access),
+
+    # Testlar ro'yxati (serverda saqlanadi)
+    path('quiz-tests/', QuizTestViewSet.as_view({'get': 'list', 'post': 'create'})),
+    path('quiz-tests/<int:pk>/', QuizTestViewSet.as_view({'put': 'update', 'patch': 'update', 'delete': 'destroy'})),
 
     # Telegram — token talab qilmaydigan ochiq proxy'lar (test natijasi, sertifikat)
     path('telegram/send-quiz-result/', telegram_send_quiz_result),

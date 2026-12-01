@@ -268,3 +268,60 @@ class CourseTeacherPercentTests(TestCase):
         )
         self.assertEqual(r.status_code, 200)
         self.assertEqual(float(self.Course.objects.get(pk=cid).teacher_percent), 25.0)
+
+
+class QuizTestStorageTests(TestCase):
+    """Testlar serverda saqlanadi; foydalanuvchi faqat o'z testlarini ko'radi."""
+
+    def setUp(self):
+        self.user = CRMUser.objects.create(username="teacher2", password_hash="x")
+        self.session = CRMSession.objects.create(user=self.user)
+        self.other = CRMUser.objects.create(username="other2", password_hash="x")
+        self.other_session = CRMSession.objects.create(user=self.other)
+        self.client = APIClient()
+        self.client.cookies["crm_session"] = self.session.token
+
+    def payload(self, name="Yangi test"):
+        return {
+            "name": name,
+            "type": "oraliq",
+            "settings": {"timePerQuestion": 30, "maxWrong": 3, "passScore": 1},
+            "questions": [{"question": "2+2?", "answer": "4", "options": ["3", "4"]}],
+            "studentIds": [],
+        }
+
+    def test_created_test_is_listed(self):
+        r = self.client.post("/api/quiz-tests/", self.payload(), format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["name"], "Yangi test")
+        listed = self.client.get("/api/quiz-tests/").data
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["settings"]["passScore"], 1)
+
+    def test_other_user_does_not_see_test(self):
+        self.client.post("/api/quiz-tests/", self.payload(), format="json")
+        c = APIClient()
+        c.cookies["crm_session"] = self.other_session.token
+        self.assertEqual(c.get("/api/quiz-tests/").data, [])
+
+    def test_update_and_delete(self):
+        tid = self.client.post("/api/quiz-tests/", self.payload(), format="json").data["id"]
+        r = self.client.put(f"/api/quiz-tests/{tid}/", self.payload("Tahrirlangan"), format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["name"], "Tahrirlangan")
+        self.assertEqual(self.client.delete(f"/api/quiz-tests/{tid}/").status_code, 204)
+        self.assertEqual(self.client.get("/api/quiz-tests/").data, [])
+
+    def test_cannot_modify_other_users_test(self):
+        tid = self.client.post("/api/quiz-tests/", self.payload(), format="json").data["id"]
+        c = APIClient()
+        c.cookies["crm_session"] = self.other_session.token
+        self.assertEqual(c.delete(f"/api/quiz-tests/{tid}/").status_code, 404)
+
+    def test_invalid_payload_rejected(self):
+        bad = self.payload()
+        bad["questions"] = []
+        self.assertEqual(self.client.post("/api/quiz-tests/", bad, format="json").status_code, 400)
+
+    def test_requires_login(self):
+        self.assertEqual(APIClient().get("/api/quiz-tests/").status_code, 401)
