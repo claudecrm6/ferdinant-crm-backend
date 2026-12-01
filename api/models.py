@@ -240,3 +240,25 @@ class RegistrationOTP(models.Model):
 
     def __str__(self):
         return f"OTP {self.verification_id[:8]}... ({'verified' if self.verified else 'pending'})"
+
+class QuizTest(models.Model):
+    """Foydalanuvchi (o'qituvchi) yaratgan test. Avval brauzer localStorage'da
+    saqlanardi — endi serverda, shunda barcha qurilmalarda bir xil ko'rinadi."""
+    user = models.ForeignKey(
+        'CRMUser',
+        on_delete=models.CASCADE,
+        related_name='quiz_tests',
+        null=True,
+        blank=True,
+    )
+    name = models.CharField(max_length=200)
+    type = models.CharField(max_length=10, blank=True, default='')
+    time_per_question = models.IntegerField(default=30)
+    max_wrong = models.IntegerField(default=3)
+    pass_score = models.IntegerField(default=0)
+    questions = models.JSONField(default=list, blank=True)
+    student_ids = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name

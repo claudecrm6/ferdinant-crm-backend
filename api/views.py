@@ -11,7 +11,7 @@ import hashlib
 import threading
 from django_ratelimit.decorators import ratelimit
 
-from .models import Group, Course, Student, Payment, Trash, CRMUser, CRMSession
+from .models import Group, Course, Student, Payment, Trash, CRMUser, CRMSession, QuizTest
 from .serializers import GroupSerializer, CourseSerializer, StudentSerializer, PaymentSerializer, TrashSerializer, CRMUserSerializer
 from . import telegram_service
 from . import test_access
@@ -1071,3 +1071,113 @@ def telegram_send_certificate(request):
     ).start()
 
     return Response({'ok': True})
+
+
+# ===================== TESTLAR (SERVERDA SAQLANADI) =====================
+# Frontend shakli: {id, name, type, settings:{timePerQuestion, maxWrong, passScore},
+# questions:[{question, answer, options}], studentIds:[...]}
+def _quiz_test_to_json(t):
+    return {
+        "id": str(t.id),
+        "name": t.name,
+        "type": t.type,
+        "settings": {
+            "timePerQuestion": t.time_per_question,
+            "maxWrong": t.max_wrong,
+            "passScore": t.pass_score,
+        },
+        "questions": t.questions,
+        "studentIds": t.student_ids,
+    }
+
+
+def _parse_quiz_test_payload(data):
+    """(fields_dict, error_message) qaytaradi."""
+    name = str(data.get('name') or '').strip()[:200]
+    if not name:
+        return None, "Test nomi kiritilishi shart."
+
+    questions = data.get('questions')
+    if not isinstance(questions, list) or not questions:
+        return None, "Kamida 1 ta savol bo'lishi kerak."
+    for q in questions:
+        if not isinstance(q, dict) or not str(q.get('question') or '').strip():
+            return None, "Savol matni bo'sh bo'lmasligi kerak."
+        if not isinstance(q.get('options'), list) or len(q['options']) < 2:
+            return None, "Har bir savolda kamida 2 ta variant bo'lishi kerak."
+
+    settings = data.get('settings') or {}
+
+    def _int(value, default):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    student_ids = data.get('studentIds') or []
+    if not isinstance(student_ids, list):
+        student_ids = []
+
+    fields = {
+        'name': name,
+        'type': str(data.get('type') or '')[:10],
+        'time_per_question': _int(settings.get('timePerQuestion'), 30),
+        'max_wrong': _int(settings.get('maxWrong'), 3),
+        'pass_score': _int(settings.get('passScore'), 0),
+        'questions': questions,
+        'student_ids': [_int(x, None) for x in student_ids if _int(x, None) is not None],
+    }
+    return fields, None
+
+
+class QuizTestViewSet(viewsets.ViewSet):
+    """Testlar ro'yxati: faqat o'z testlari ko'rinadi va o'zgartiriladi."""
+
+    def _user_or_401(self, request):
+        user = get_user_from_token(request)
+        if not user:
+            return None, Response({'error': "Avval tizimga kiring."}, status=401)
+        return user, None
+
+    def list(self, request):
+        user, err = self._user_or_401(request)
+        if err:
+            return err
+        tests = QuizTest.objects.filter(user=user).order_by('id')
+        return Response([_quiz_test_to_json(t) for t in tests])
+
+    def create(self, request):
+        user, err = self._user_or_401(request)
+        if err:
+            return err
+        fields, error = _parse_quiz_test_payload(request.data)
+        if error:
+            return Response({'error': error}, status=400)
+        test = QuizTest.objects.create(user=user, **fields)
+        return Response(_quiz_test_to_json(test), status=201)
+
+    def update(self, request, pk=None):
+        user, err = self._user_or_401(request)
+        if err:
+            return err
+        test = QuizTest.objects.filter(pk=pk, user=user).first()
+        if not test:
+            return Response({'error': "Test topilmadi."}, status=404)
+        fields, error = _parse_quiz_test_payload(request.data)
+        if error:
+            return Response({'error': error}, status=400)
+        for key, value in fields.items():
+            setattr(test, key, value)
+        test.save()
+        return Response(_quiz_test_to_json(test))
+
+    def destroy(self, request, pk=None):
+        user, err = self._user_or_401(request)
+        if err:
+            return err
+        deleted, _ = QuizTest.objects.filter(pk=pk, user=user).delete()
+        if not deleted:
+            return Response({'error': "Test topilmadi."}, status=404)
+        return Response(status=204)
+
+
