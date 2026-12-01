@@ -9,7 +9,11 @@ from .test_access import MONTHS_UZ, evaluate_access, make_access_token
 
 
 class TestAccessTests(TestCase):
-    """Testga kirish uchun majburiy to'lov tekshiruvi (backend)."""
+    """Testga kirish uchun majburiy to'lov tekshiruvi (backend).
+
+    Qoida: to'lov yo'q -> kirish yo'q; oraliq to'lov -> oraliq test;
+    yakuniy to'lov -> yakuniy test.
+    """
 
     def setUp(self):
         self.user = CRMUser.objects.create(username="teacher", password_hash="x")
@@ -42,83 +46,82 @@ class TestAccessTests(TestCase):
             format="json",
         )
 
-    # --- oraliq ---
-    def test_oraliq_denied_when_nothing_paid(self):
+    # --- to'lov umuman yo'q ---
+    def test_nothing_paid_denies_oraliq(self):
         r = self.check("oraliq")
         self.assertEqual(r.status_code, 403)
         self.assertFalse(r.data["allowed"])
-        self.assertEqual(r.data["code"], "debt_remaining")
-        self.assertIn("500 000", r.data["message"])
+        self.assertEqual(r.data["code"], "no_payment")
         self.assertNotIn("access_token", r.data)
 
-    def test_oraliq_denied_when_partial(self):
-        self.pay(200000, "oraliq")
-        r = self.check("oraliq")
+    def test_nothing_paid_denies_yakuniy(self):
+        r = self.check("yakuniy")
         self.assertEqual(r.status_code, 403)
-        self.assertIn("300 000", r.data["message"])
+        self.assertEqual(r.data["code"], "no_payment")
 
-    def test_oraliq_allowed_when_fully_paid(self):
-        self.pay(500000, "oraliq")
+    def test_nothing_paid_denies_untyped(self):
+        self.assertEqual(self.check("").status_code, 403)
+
+    # --- oraliq ---
+    def test_oraliq_allowed_after_partial_oraliq_payment(self):
+        self.pay(200000, "oraliq")
         r = self.check("oraliq")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.data["allowed"])
         self.assertIn("access_token", r.data)
 
+    def test_oraliq_allowed_after_full_oraliq_payment(self):
+        self.pay(500000, "oraliq")
+        self.assertEqual(self.check("oraliq").status_code, 200)
+
+    def test_legacy_payment_without_stage_counts_as_oraliq(self):
+        self.pay(100000, "")
+        self.assertEqual(self.check("oraliq").status_code, 200)
+
     def test_untyped_test_uses_oraliq_rule(self):
         self.assertEqual(self.check("").status_code, 403)
-        self.pay(500000, "oraliq")
+        self.pay(200000, "oraliq")
         self.assertEqual(self.check("").status_code, 200)
 
+    def test_oraliq_denied_when_only_yakuniy_paid(self):
+        self.pay(300000, "yakuniy")
+        r = self.check("oraliq")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.data["code"], "oraliq_payment_required")
+
     # --- yakuniy ---
-    def test_yakuniy_denied_with_only_first_payment_partial(self):
+    def test_yakuniy_denied_after_only_oraliq_payment(self):
         self.pay(200000, "oraliq")
         r = self.check("yakuniy")
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["code"], "second_payment_required")
+        self.assertEqual(r.data["code"], "yakuniy_payment_required")
 
-    def test_yakuniy_denied_when_second_payment_partial(self):
-        self.pay(200000, "oraliq")
-        self.pay(100000, "yakuniy")
-        r = self.check("yakuniy")
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["code"], "second_payment_incomplete")
-
-    def test_yakuniy_allowed_when_second_payment_complete(self):
+    def test_yakuniy_allowed_after_yakuniy_payment(self):
         self.pay(200000, "oraliq")
         self.pay(300000, "yakuniy")
         r = self.check("yakuniy")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.data["allowed"])
 
-    def test_yakuniy_denied_when_paid_in_single_payment(self):
-        self.pay(500000, "oraliq")
-        r = self.check("yakuniy")
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["code"], "second_payment_required")
+    def test_yakuniy_allowed_when_yakuniy_is_the_only_payment(self):
+        self.pay(300000, "yakuniy")
+        self.assertEqual(self.check("yakuniy").status_code, 200)
 
     # --- soxta holatga qarshi ---
     def test_forged_student_record_is_rejected(self):
-        # Frontend orqali Student.paid_amount qo'lda to'liq qilingan, to'lov yozuvi yo'q
+        # Student maydonlari qo'lda to'liq qilingan, lekin to'lov yozuvi yo'q
         self.student.paid_amount = 500000
         self.student.save()
         self.assertEqual(self.student.debt_amount, 0)
         r = self.check("oraliq")
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.data["code"], "debt_remaining")
-
-    def test_payment_records_without_student_update_is_rejected(self):
-        Payment.objects.create(
-            owner=self.user, student=self.student, amount=500000,
-            month=self.month, year=self.year, date="2026-01-01",
-        )
-        # Student qarzi yangilanmagan (debt hali 500000)
-        self.assertEqual(self.check("oraliq").status_code, 403)
+        self.assertEqual(r.data["code"], "no_payment")
 
     def test_previous_month_payment_does_not_count(self):
         Payment.objects.create(
             owner=self.user, student=self.student, amount=500000,
             month="Yanvar" if self.month != "Yanvar" else "Fevral",
-            year=self.year, date="2026-01-01",
+            year=self.year, date="2026-01-01", stage="oraliq",
         )
         self.student.paid_amount = 500000
         self.student.save()
