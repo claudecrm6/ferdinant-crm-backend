@@ -8,6 +8,7 @@ from .views import (
     auth_check_has_users, auth_site_enter, auth_site_leave,
     auth_send_otp, auth_verify_otp,
     telegram_send_debt_warning,
+    telegram_send_custom_debt_message,
     telegram_send_group_debt_warning, telegram_send_current_lesson_warning,
     telegram_send_quiz_result, telegram_send_certificate,
     test_check_access, QuizTestViewSet,
@@ -42,6 +43,7 @@ urlpatterns = [
 
     # Telegram — qarzdorlik ogohlantirishini qo'lda yuborish
     path('telegram/send-debt-warning/', telegram_send_debt_warning),
+    path('telegram/send-custom-debt-message/', telegram_send_custom_debt_message),
     path('telegram/send-group-debt-warning/', telegram_send_group_debt_warning),
     path('telegram/send-current-lesson-warning/', telegram_send_current_lesson_warning),
 

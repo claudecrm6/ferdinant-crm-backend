@@ -284,6 +284,17 @@ def send_general_reminder(period):
     return send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id)
 
 
+def send_custom_debt_message(text):
+    """
+    Admin qo'lda yozgan ogohlantirishni FAQAT qarzdorlar eslatmasi manziliga
+    (get_debt_target) yuboradi. Matn HTML sifatida emas, oddiy matn sifatida
+    yuboriladi (belgilar escape qilinadi).
+    """
+    import html
+    chat_id, thread_id = get_debt_target(None)
+    return send_telegram_message(html.escape(text), chat_id=chat_id, message_thread_id=thread_id)
+
+
 def send_group_lesson_debtors(group, debtor_students):
     """
     Guruh darsi boshlanganda chaqiriladi: shu GURUHGA tegishli qarzdorlar
