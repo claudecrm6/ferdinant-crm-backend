@@ -6,6 +6,8 @@ from django.db import migrations, models
 COURSE_FIELDS = [
     ('telegram_chat_id', lambda: models.CharField(blank=True, default='', max_length=32)),
     ('telegram_thread_id', lambda: models.IntegerField(blank=True, null=True)),
+    ('telegram_payment_chat_id', lambda: models.CharField(blank=True, default='', max_length=32)),
+    ('telegram_payment_thread_id', lambda: models.IntegerField(blank=True, null=True)),
 ]
 
 # Guruhdagi eski Telegram ustunlari (modelda yo'q) — bazada qolgan bo'lsa olib tashlanadi.

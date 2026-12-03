@@ -44,6 +44,9 @@ class CourseSerializer(serializers.ModelSerializer):
     def validate_telegram_chat_id(self, value):
         return _normalize_telegram_chat_id(value)
 
+    def validate_telegram_payment_chat_id(self, value):
+        return _normalize_telegram_chat_id(value)
+
 
 
 class StudentSerializer(serializers.ModelSerializer):
