@@ -125,7 +125,27 @@ AUTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 kun
 # sifatida sozlash tavsiya etiladi (TELEGRAM_BOT_TOKEN, TELEGRAM_GROUP_CHAT_ID).
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 # Qarzdorlar ro'yxati va ogohlantirishlar yuboriladigan umumiy chat/guruh.
-TELEGRAM_GROUP_CHAT_ID = os.environ.get('TELEGRAM_GROUP_CHAT_ID', '-1001827066150')
+# Umumiy (asosiy) guruh. Guruhda o'z chat ID'si yo'q bo'lsa, qarzdorlik xabarlari shu yerga boradi.
+# Diqqat: Railway'da TELEGRAM_GROUP_CHAT_ID env o'zgaruvchisi eski qiymat bilan
+# turgan bo'lsa, u shu default'ni bekor qiladi — uni yangilang.
+TELEGRAM_GROUP_CHAT_ID = os.environ.get('TELEGRAM_GROUP_CHAT_ID', '-1004375592106')
+
+
+def _env_topic_id(name, default):
+    """Forum mavzusi ID'si. Bo'sh yoki 0 bo'lsa None (oddiy umumiy chat)."""
+    raw = os.environ.get(name, str(default)).strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        return None
+    return value or None
+
+
+# Qarzdorlik xabarlari mavzusi (t.me/c/4375592106/1 → 1 = "Umumiy" mavzu)
+TELEGRAM_DEBT_THREAD_ID = _env_topic_id('TELEGRAM_DEBT_THREAD_ID', 1)
+# To'lov cheklari uchun umumiy chat va mavzu (t.me/c/4375592106/365 → 365)
+TELEGRAM_PAYMENT_CHAT_ID = os.environ.get('TELEGRAM_PAYMENT_CHAT_ID', TELEGRAM_GROUP_CHAT_ID)
+TELEGRAM_PAYMENT_THREAD_ID = _env_topic_id('TELEGRAM_PAYMENT_THREAD_ID', 365)
 
 # Login/logout kabi tizim eventlari GURUHGA emas, shu shaxsiy chat_id'larga
 # (vergul bilan ajratilgan) yuboriladi. Railway/Heroku'da

@@ -102,23 +102,42 @@ def send_to_admins(text):
             ok = True
     return ok
 
-# To'lov kiritilganda xabar boradigan ALOHIDA guruh chat'i.
-# Faqat to'lov eventi uchun ishlatiladi — boshqa barcha xabarlar
-# (guruh/kurs/o'quvchi qo'shish, login/logout va h.k.) eskicha
-# faqat TELEGRAM_ADMIN_CHAT_IDS'ga boradi (send_activity_notice orqali).
-PAYMENT_GROUP_CHAT_ID = "-1001827066150"
+# ===================== GURUH BO'YICHA TELEGRAM MANZILI =====================
+# Har bir guruhning o'z Telegram chat'i va mavzulari (forum topics) bo'lishi mumkin.
+# Sozlanmagan bo'lsa, umumiy manzil ishlatiladi (settings.TELEGRAM_*).
+# Mavzu ID 1 — forumning "Umumiy" mavzusi; unga oddiy yuborish bilan bir xil,
+# shuning uchun bunday holda thread None bo'ladi.
 
-# Shu guruh ichidagi "To'lovlar" mavzusi (forum topic).
-# https://t.me/c/1827066150/2595 havoladagi oxirgi raqam — topic ID.
-PAYMENT_GROUP_TOPIC_ID = 2595
+def _topic_or_none(thread_id):
+    try:
+        value = int(thread_id) if thread_id not in (None, '') else None
+    except (TypeError, ValueError):
+        return None
+    return None if value in (None, 0, 1) else value
 
 
-def send_payment_group_notice(username, student_name, amount):
+def get_debt_target(group=None):
+    """Qarzdorlik xabarlari uchun (chat_id, thread_id)."""
+    if group is not None and group.telegram_chat_id:
+        return group.telegram_chat_id, _topic_or_none(group.telegram_thread_id)
+    return settings.TELEGRAM_GROUP_CHAT_ID, _topic_or_none(settings.TELEGRAM_DEBT_THREAD_ID)
+
+
+def get_payment_target(group=None):
     """
-    To'lov kiritilganda, faqat shu event uchun, yuqoridagi
-    PAYMENT_GROUP_CHAT_ID guruhining PAYMENT_GROUP_TOPIC_ID mavzusiga
-    xabar yuboradi (umumiy chatga emas). Shablon send_activity_notice
-    bilan bir xil, lekin manzil boshqa.
+    To'lov cheklari uchun (chat_id, thread_id).
+    Guruhda o'z chat'i va to'lov mavzusi bo'lsa o'shani, aks holda
+    umumiy to'lovlar mavzusini (settings.TELEGRAM_PAYMENT_*) ishlatadi.
+    """
+    if group is not None and group.telegram_chat_id and group.telegram_payment_thread_id:
+        return group.telegram_chat_id, _topic_or_none(group.telegram_payment_thread_id)
+    return settings.TELEGRAM_PAYMENT_CHAT_ID, _topic_or_none(settings.TELEGRAM_PAYMENT_THREAD_ID)
+
+
+def send_payment_group_notice(username, student_name, amount, group=None):
+    """
+    To'lov kiritilganda, faqat shu event uchun, to'lov cheklari mavzusiga
+    (get_payment_target) xabar yuboradi. Boshqa xabarlar bu yerga bormaydi.
     """
     text = (
         "🔵 <b>To'lov kiritildi</b>\n\n"
@@ -127,11 +146,8 @@ def send_payment_group_notice(username, student_name, amount):
         f"💵 Summa: {format_money(amount)} so'm\n"
         f"🕒 Vaqt: {timezone_now_str()}"
     )
-    return send_telegram_message(
-        text,
-        chat_id=PAYMENT_GROUP_CHAT_ID,
-        message_thread_id=PAYMENT_GROUP_TOPIC_ID,
-    )
+    chat_id, thread_id = get_payment_target(group)
+    return send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id)
 
 def send_activity_notice(username, title, details=""):
     """
@@ -265,7 +281,8 @@ def send_general_reminder(period):
         f"<b>{month}</b> oyi uchun to'lovni amalga oshirishingizni so'raymiz.\n\n"
         "Vaqtida to'lov qilganingiz uchun rahmat!"
     )
-    return send_telegram_message(text)
+    chat_id, thread_id = get_debt_target(None)
+    return send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id)
 
 
 def send_group_lesson_debtors(group, debtor_students):
@@ -279,6 +296,7 @@ def send_group_lesson_debtors(group, debtor_students):
     if not debtor_students:
         return False
 
+    chat_id, thread_id = get_debt_target(group)
     lines = [
         f"• {s.name} — <b>{format_money(s.debt_amount)} so'm</b>"
         for s in debtor_students
@@ -291,7 +309,7 @@ def send_group_lesson_debtors(group, debtor_students):
 
     ok = True
     for chunk in chunks:
-        if not send_telegram_message(chunk):
+        if not send_telegram_message(chunk, chat_id=chat_id, message_thread_id=thread_id):
             ok = False
     return ok
 
@@ -317,13 +335,14 @@ def send_current_lesson_warnings_batched(students, message_pause_seconds=0.3):
 
     for student in students:
         group_name = student.group.name if student.group else ""
+        chat_id, thread_id = get_debt_target(student.group)
         text = (
             "⚠️ <b>Ogohlantirish</b>\n\n"
             f"Salom, hurmatli <b>{student.name}</b>!\n"
             f"Hozir <b>{group_name}</b> guruhidagi darsingiz davom etmoqda.\n\n"
             "Iltimos, to'lovlaringizni o'z vaqtida amalga oshirishni unutmang."
         )
-        if not send_telegram_message(text):
+        if not send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id):
             ok = False
         time.sleep(message_pause_seconds)
 
@@ -360,7 +379,8 @@ def send_individual_debt_warnings_batched(
                 "to'lab qo'yishingizni so'raymiz.\n\n"
                 "Tushunganingiz uchun rahmat!"
             )
-            if not send_telegram_message(text):
+            chat_id, thread_id = get_debt_target(student.group)
+            if not send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id):
                 ok = False
             time.sleep(message_pause_seconds)
 

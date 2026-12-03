@@ -7,6 +7,23 @@ class GroupSerializer(serializers.ModelSerializer):
         model = Group
         fields = '__all__'
 
+    def validate_telegram_chat_id(self, value):
+        """
+        Telegram chat ID: "-1004375592106" yoki "4375592106" (-100 avtomatik qo'shiladi).
+        Bo'sh qiymat — guruhda o'z chat'i yo'q, umumiy manzil ishlatiladi.
+        """
+        import re
+        value = (value or '').strip()
+        if not value:
+            return ''
+        if not re.fullmatch(r'-?\d+', value):
+            raise serializers.ValidationError(
+                "Telegram chat ID faqat raqamlardan iborat bo'lishi kerak (masalan -1004375592106)."
+            )
+        if not value.startswith('-'):
+            value = '-100' + value
+        return value
+
 
 class CourseSerializer(serializers.ModelSerializer):
     # 0–100 oralig'ida tekshiriladi; JSON'da string emas, son sifatida qaytadi.

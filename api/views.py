@@ -31,17 +31,17 @@ def notify_activity(user, title, details=""):
         daemon=True,
     ).start()
 
-def notify_payment_group(user, student_name, amount):
+def notify_payment_group(user, student_name, amount, group=None):
     """
     Faqat to'lov kiritilganda ishlaydi: telegram_service.send_payment_group_notice'ni
-    fon oqimida chaqirib, xabarni PAYMENT_GROUP_CHAT_ID guruhiga yuboradi.
+    fon oqimida chaqirib, xabarni to'lov cheklari mavzusiga (guruhga qarab) yuboradi.
     Bu notify_activity'dan mustaqil — admin chat'lariga ketadigan xabarga
     ta'sir qilmaydi, faqat qo'shimcha ravishda guruhga ham yuboradi.
     """
     username = user.username if user else "Noma'lum"
     threading.Thread(
         target=telegram_service.send_payment_group_notice,
-        args=(username, student_name, amount),
+        args=(username, student_name, amount, group),
         daemon=True,
     ).start()
 
@@ -234,7 +234,10 @@ class PaymentViewSet(viewsets.ModelViewSet):
             "To'lov kiritildi",
             f"🧑\u200d🎓 O'quvchi: {student_name}\n💵 Summa: {telegram_service.format_money(payment.amount)} so'm",
         )
-        notify_payment_group(user, student_name, payment.amount)
+        notify_payment_group(
+            user, student_name, payment.amount,
+            group=payment.student.group if payment.student else None,
+        )
 
     def update(self, request, *args, **kwargs):
         # Frontend to'lovni tahrirlashda barcha maydonlarni (masalan owner,
