@@ -46,6 +46,9 @@ class Course(models.Model):
     # Bo'sh bo'lsa umumiy guruh manzili ishlatiladi.
     telegram_chat_id = models.CharField(max_length=32, blank=True, default='')
     telegram_thread_id = models.IntegerField(null=True, blank=True)
+    # To'lov cheklari uchun kurs manzili. Bo'sh bo'lsa umumiy to'lov manzili.
+    telegram_payment_chat_id = models.CharField(max_length=32, blank=True, default='')
+    telegram_payment_thread_id = models.IntegerField(null=True, blank=True)
 
     def __str__(self):
         return self.name

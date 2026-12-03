@@ -353,6 +353,15 @@ class TelegramRoutingTests(SimpleTestCase):
         self.assertEqual(ts.debt_target_for_course(course), ('-1009999999999', 5))
 
     @override_settings(**COMMON)
-    def test_payment_target_is_always_common(self):
+    def test_payment_target_common_when_course_has_none(self):
         from . import telegram_service as ts
-        self.assertEqual(ts.get_payment_target(), ('-1004375592106', 365))
+        self.assertEqual(ts.payment_target_for_course(None), ('-1004375592106', 365))
+        self.assertEqual(ts.payment_target_for_course(self._Course()), ('-1004375592106', 365))
+
+    @override_settings(**COMMON)
+    def test_course_payment_chat_overrides_common(self):
+        from . import telegram_service as ts
+        course = self._Course()
+        course.telegram_payment_chat_id = '-1008888888888'
+        course.telegram_payment_thread_id = 3
+        self.assertEqual(ts.payment_target_for_course(course), ('-1008888888888', 3))
