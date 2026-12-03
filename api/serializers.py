@@ -2,27 +2,34 @@ from rest_framework import serializers
 from .models import Group, Course, Student, Payment, Trash, CRMUser, CRMSession
 
 
+def _normalize_telegram_chat_id(value):
+    """
+    "-1004375592106" yoki "4375592106" (-100 avtomatik qo'shiladi).
+    Bo'sh qiymat — umumiy manzil ishlatiladi.
+    """
+    import re
+    value = (value or '').strip()
+    if not value:
+        return ''
+    if not re.fullmatch(r'-?\d+', value):
+        raise serializers.ValidationError(
+            "Telegram ID faqat raqamlardan iborat bo'lishi kerak (masalan -1004375592106)."
+        )
+    if not value.startswith('-'):
+        value = '-100' + value
+    return value
+
+
 class GroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = Group
         fields = '__all__'
 
     def validate_telegram_chat_id(self, value):
-        """
-        Telegram chat ID: "-1004375592106" yoki "4375592106" (-100 avtomatik qo'shiladi).
-        Bo'sh qiymat — guruhda o'z chat'i yo'q, umumiy manzil ishlatiladi.
-        """
-        import re
-        value = (value or '').strip()
-        if not value:
-            return ''
-        if not re.fullmatch(r'-?\d+', value):
-            raise serializers.ValidationError(
-                "Telegram chat ID faqat raqamlardan iborat bo'lishi kerak (masalan -1004375592106)."
-            )
-        if not value.startswith('-'):
-            value = '-100' + value
-        return value
+        return _normalize_telegram_chat_id(value)
+
+    def validate_telegram_payment_chat_id(self, value):
+        return _normalize_telegram_chat_id(value)
 
 
 class CourseSerializer(serializers.ModelSerializer):

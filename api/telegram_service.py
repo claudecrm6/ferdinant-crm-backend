@@ -123,15 +123,20 @@ def get_debt_target(group=None):
     return settings.TELEGRAM_GROUP_CHAT_ID, _topic_or_none(settings.TELEGRAM_DEBT_THREAD_ID)
 
 
-def get_payment_target():
-    """To'lov cheklari uchun umumiy (chat_id, thread_id) — har doim bitta manzil."""
+def get_payment_target(group=None):
+    """
+    To'lov cheklari uchun (chat_id, thread_id).
+    Guruhda o'z to'lov chat'i bo'lsa o'shani, aks holda umumiy manzilni ishlatadi.
+    """
+    if group is not None and group.telegram_payment_chat_id:
+        return group.telegram_payment_chat_id, _topic_or_none(group.telegram_payment_thread_id)
     return settings.TELEGRAM_PAYMENT_CHAT_ID, _topic_or_none(settings.TELEGRAM_PAYMENT_THREAD_ID)
 
 
-def send_payment_group_notice(username, student_name, amount):
+def send_payment_group_notice(username, student_name, amount, group=None):
     """
-    To'lov kiritilganda, faqat shu event uchun, umumiy to'lov cheklari
-    mavzusiga xabar yuboradi. Boshqa xabarlar bu yerga bormaydi.
+    To'lov kiritilganda, faqat shu event uchun, to'lov cheklari manziliga
+    (get_payment_target) xabar yuboradi. Boshqa xabarlar bu yerga bormaydi.
     """
     text = (
         "🔵 <b>To'lov kiritildi</b>\n\n"
@@ -140,7 +145,7 @@ def send_payment_group_notice(username, student_name, amount):
         f"💵 Summa: {format_money(amount)} so'm\n"
         f"🕒 Vaqt: {timezone_now_str()}"
     )
-    chat_id, thread_id = get_payment_target()
+    chat_id, thread_id = get_payment_target(group)
     return send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id)
 
 def send_activity_notice(username, title, details=""):
