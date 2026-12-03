@@ -331,9 +331,11 @@ class TelegramRoutingTests(SimpleTestCase):
     """Guruh bo'yicha Telegram manzili: guruh sozlamasi yoki umumiy manzil."""
 
     class _G:
-        def __init__(self, chat='', thread=None):
+        def __init__(self, chat='', thread=None, pay_chat='', pay_thread=None):
             self.telegram_chat_id = chat
             self.telegram_thread_id = thread
+            self.telegram_payment_chat_id = pay_chat
+            self.telegram_payment_thread_id = pay_thread
 
     @override_settings(
         TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
@@ -342,7 +344,7 @@ class TelegramRoutingTests(SimpleTestCase):
     def test_group_without_chat_uses_global_targets(self):
         from . import telegram_service as ts
         self.assertEqual(ts.get_debt_target(self._G()), ('-1004375592106', None))
-        self.assertEqual(ts.get_payment_target(), ('-1004375592106', 365))
+        self.assertEqual(ts.get_payment_target(self._G()), ('-1004375592106', 365))
         self.assertEqual(ts.get_debt_target(None), ('-1004375592106', None))
 
     @override_settings(
@@ -353,3 +355,14 @@ class TelegramRoutingTests(SimpleTestCase):
         from . import telegram_service as ts
         g = self._G(chat='-1009999999999', thread=5)
         self.assertEqual(ts.get_debt_target(g), ('-1009999999999', 5))
+
+    @override_settings(
+        TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
+        TELEGRAM_PAYMENT_CHAT_ID='-1004375592106', TELEGRAM_PAYMENT_THREAD_ID=365,
+    )
+    def test_group_payment_chat_overrides_common_payments(self):
+        from . import telegram_service as ts
+        g = self._G(pay_chat='-1008888888888', pay_thread=3)
+        self.assertEqual(ts.get_payment_target(g), ('-1008888888888', 3))
+        # Debt manzili alohida qoladi
+        self.assertEqual(ts.get_debt_target(g), ('-1004375592106', None))
