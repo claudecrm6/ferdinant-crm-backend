@@ -19,6 +19,12 @@ class Group(models.Model):
     teacher = models.CharField(max_length=100, blank=True)
     price = models.IntegerField(default=500000)
     max_students = models.IntegerField(default=17)
+    # Guruhning o'z Telegram guruhi (bo'sh bo'lsa umumiy manzil ishlatiladi)
+    telegram_chat_id = models.CharField(max_length=32, blank=True, default='')
+    # Qarzdorlik xabarlari mavzusi (None = guruhning umumiy chat'i)
+    telegram_thread_id = models.IntegerField(null=True, blank=True)
+    # To'lov cheklari mavzusi (None = umumiy to'lovlar mavzusi)
+    telegram_payment_thread_id = models.IntegerField(null=True, blank=True)
 
     def __str__(self):
         return self.name
