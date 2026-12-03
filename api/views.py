@@ -1184,3 +1184,26 @@ class QuizTestViewSet(viewsets.ViewSet):
         return Response(status=204)
 
 
+@api_view(['POST'])
+def telegram_send_custom_debt_message(request):
+    """
+    Qarzdorlar bo'limidagi "Qo'lda xabar yozish" orqali admin yozgan matnni
+    qarzdorlar eslatmasi manziliga yuboradi (to'lov cheklari manziliga EMAS).
+
+    Body: { "text": "..." }
+    """
+    user = get_user_from_token(request)
+    if not user:
+        return Response({'error': 'Avtorizatsiya talab qilinadi'}, status=401)
+
+    text = str(request.data.get('text') or '').strip()
+    if not text:
+        return Response({'error': "Xabar matni bo'sh bo'lmasligi kerak"}, status=400)
+    if len(text) > 3500:
+        return Response({'error': "Xabar 3500 belgidan oshmasligi kerak"}, status=400)
+
+    from . import telegram_service
+    if not telegram_service.send_custom_debt_message(text):
+        detail = telegram_service.get_last_error() or "Noma'lum xato"
+        return Response({'error': f"Telegramga yuborishda xato: {detail}"}, status=502)
+    return Response({'ok': True})
