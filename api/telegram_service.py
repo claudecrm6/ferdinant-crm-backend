@@ -116,27 +116,35 @@ def _topic_or_none(thread_id):
     return None if value in (None, 0, 1) else value
 
 
-def get_debt_target(group=None):
-    """Qarzdorlik xabarlari uchun (chat_id, thread_id)."""
-    if group is not None and group.telegram_chat_id:
-        return group.telegram_chat_id, _topic_or_none(group.telegram_thread_id)
+def debt_target_for_course(course):
+    """Qarzdorlik xabarlari uchun (chat_id, thread_id). Kursda chat bo'lmasa umumiy manzil."""
+    if course is not None and course.telegram_chat_id:
+        return course.telegram_chat_id, _topic_or_none(course.telegram_thread_id)
     return settings.TELEGRAM_GROUP_CHAT_ID, _topic_or_none(settings.TELEGRAM_DEBT_THREAD_ID)
 
 
-def get_payment_target(group=None):
-    """
-    To'lov cheklari uchun (chat_id, thread_id).
-    Guruhda o'z to'lov chat'i bo'lsa o'shani, aks holda umumiy manzilni ishlatadi.
-    """
-    if group is not None and group.telegram_payment_chat_id:
-        return group.telegram_payment_chat_id, _topic_or_none(group.telegram_payment_thread_id)
+def get_course_for_group(group):
+    """Guruh biriktirilgan kursni topadi (kurs nomi bo'yicha, shu egasining kursi)."""
+    if group is None or not group.course_type:
+        return None
+    from .models import Course
+    return Course.objects.filter(name=group.course_type, user=group.user).first()
+
+
+def get_debt_target(group=None):
+    """Guruhning kursi orqali qarzdorlik manzili."""
+    return debt_target_for_course(get_course_for_group(group))
+
+
+def get_payment_target():
+    """To'lov cheklari uchun umumiy (chat_id, thread_id) — har doim bitta manzil."""
     return settings.TELEGRAM_PAYMENT_CHAT_ID, _topic_or_none(settings.TELEGRAM_PAYMENT_THREAD_ID)
 
 
-def send_payment_group_notice(username, student_name, amount, group=None):
+def send_payment_group_notice(username, student_name, amount):
     """
-    To'lov kiritilganda, faqat shu event uchun, to'lov cheklari manziliga
-    (get_payment_target) xabar yuboradi. Boshqa xabarlar bu yerga bormaydi.
+    To'lov kiritilganda, faqat shu event uchun, umumiy to'lov cheklari
+    manziliga xabar yuboradi. Boshqa xabarlar bu yerga bormaydi.
     """
     text = (
         "🔵 <b>To'lov kiritildi</b>\n\n"
@@ -145,7 +153,7 @@ def send_payment_group_notice(username, student_name, amount, group=None):
         f"💵 Summa: {format_money(amount)} so'm\n"
         f"🕒 Vaqt: {timezone_now_str()}"
     )
-    chat_id, thread_id = get_payment_target(group)
+    chat_id, thread_id = get_payment_target()
     return send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id)
 
 def send_activity_notice(username, title, details=""):
