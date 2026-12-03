@@ -331,10 +331,9 @@ class TelegramRoutingTests(SimpleTestCase):
     """Guruh bo'yicha Telegram manzili: guruh sozlamasi yoki umumiy manzil."""
 
     class _G:
-        def __init__(self, chat='', thread=None, pay_thread=None):
+        def __init__(self, chat='', thread=None):
             self.telegram_chat_id = chat
             self.telegram_thread_id = thread
-            self.telegram_payment_thread_id = pay_thread
 
     @override_settings(
         TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
@@ -343,24 +342,14 @@ class TelegramRoutingTests(SimpleTestCase):
     def test_group_without_chat_uses_global_targets(self):
         from . import telegram_service as ts
         self.assertEqual(ts.get_debt_target(self._G()), ('-1004375592106', None))
-        self.assertEqual(ts.get_payment_target(self._G()), ('-1004375592106', 365))
+        self.assertEqual(ts.get_payment_target(), ('-1004375592106', 365))
         self.assertEqual(ts.get_debt_target(None), ('-1004375592106', None))
 
     @override_settings(
         TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
         TELEGRAM_PAYMENT_CHAT_ID='-1004375592106', TELEGRAM_PAYMENT_THREAD_ID=365,
     )
-    def test_group_with_own_chat_uses_its_topics(self):
+    def test_group_with_own_chat_uses_its_debt_topic(self):
         from . import telegram_service as ts
-        g = self._G(chat='-1009999999999', thread=5, pay_thread=7)
+        g = self._G(chat='-1009999999999', thread=5)
         self.assertEqual(ts.get_debt_target(g), ('-1009999999999', 5))
-        self.assertEqual(ts.get_payment_target(g), ('-1009999999999', 7))
-
-    @override_settings(
-        TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
-        TELEGRAM_PAYMENT_CHAT_ID='-1004375592106', TELEGRAM_PAYMENT_THREAD_ID=365,
-    )
-    def test_group_chat_without_payment_topic_falls_back_to_common_payments(self):
-        from . import telegram_service as ts
-        g = self._G(chat='-1009999999999', thread=5, pay_thread=None)
-        self.assertEqual(ts.get_payment_target(g), ('-1004375592106', 365))

@@ -18,9 +18,4 @@ class Migration(migrations.Migration):
             name='telegram_thread_id',
             field=models.IntegerField(blank=True, null=True),
         ),
-        migrations.AddField(
-            model_name='group',
-            name='telegram_payment_thread_id',
-            field=models.IntegerField(blank=True, null=True),
-        ),
     ]
