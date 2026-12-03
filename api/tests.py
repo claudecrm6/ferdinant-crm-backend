@@ -328,41 +328,31 @@ class QuizTestStorageTests(TestCase):
 
 
 class TelegramRoutingTests(SimpleTestCase):
-    """Guruh bo'yicha Telegram manzili: guruh sozlamasi yoki umumiy manzil."""
+    """Qarzdorlik manzili kursga qarab; to'lov cheklari doim umumiy manzilga."""
 
-    class _G:
-        def __init__(self, chat='', thread=None, pay_chat='', pay_thread=None):
+    COMMON = dict(
+        TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
+        TELEGRAM_PAYMENT_CHAT_ID='-1004375592106', TELEGRAM_PAYMENT_THREAD_ID=365,
+    )
+
+    class _Course:
+        def __init__(self, chat='', thread=None):
             self.telegram_chat_id = chat
             self.telegram_thread_id = thread
-            self.telegram_payment_chat_id = pay_chat
-            self.telegram_payment_thread_id = pay_thread
 
-    @override_settings(
-        TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
-        TELEGRAM_PAYMENT_CHAT_ID='-1004375592106', TELEGRAM_PAYMENT_THREAD_ID=365,
-    )
-    def test_group_without_chat_uses_global_targets(self):
+    @override_settings(**COMMON)
+    def test_course_without_chat_uses_common_debt_target(self):
         from . import telegram_service as ts
-        self.assertEqual(ts.get_debt_target(self._G()), ('-1004375592106', None))
-        self.assertEqual(ts.get_payment_target(self._G()), ('-1004375592106', 365))
-        self.assertEqual(ts.get_debt_target(None), ('-1004375592106', None))
+        self.assertEqual(ts.debt_target_for_course(None), ('-1004375592106', None))
+        self.assertEqual(ts.debt_target_for_course(self._Course()), ('-1004375592106', None))
 
-    @override_settings(
-        TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
-        TELEGRAM_PAYMENT_CHAT_ID='-1004375592106', TELEGRAM_PAYMENT_THREAD_ID=365,
-    )
-    def test_group_with_own_chat_uses_its_debt_topic(self):
+    @override_settings(**COMMON)
+    def test_course_with_chat_uses_its_debt_topic(self):
         from . import telegram_service as ts
-        g = self._G(chat='-1009999999999', thread=5)
-        self.assertEqual(ts.get_debt_target(g), ('-1009999999999', 5))
+        course = self._Course(chat='-1009999999999', thread=5)
+        self.assertEqual(ts.debt_target_for_course(course), ('-1009999999999', 5))
 
-    @override_settings(
-        TELEGRAM_GROUP_CHAT_ID='-1004375592106', TELEGRAM_DEBT_THREAD_ID=1,
-        TELEGRAM_PAYMENT_CHAT_ID='-1004375592106', TELEGRAM_PAYMENT_THREAD_ID=365,
-    )
-    def test_group_payment_chat_overrides_common_payments(self):
+    @override_settings(**COMMON)
+    def test_payment_target_is_always_common(self):
         from . import telegram_service as ts
-        g = self._G(pay_chat='-1008888888888', pay_thread=3)
-        self.assertEqual(ts.get_payment_target(g), ('-1008888888888', 3))
-        # Debt manzili alohida qoladi
-        self.assertEqual(ts.get_debt_target(g), ('-1004375592106', None))
+        self.assertEqual(ts.get_payment_target(), ('-1004375592106', 365))

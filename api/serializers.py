@@ -25,12 +25,6 @@ class GroupSerializer(serializers.ModelSerializer):
         model = Group
         fields = '__all__'
 
-    def validate_telegram_chat_id(self, value):
-        return _normalize_telegram_chat_id(value)
-
-    def validate_telegram_payment_chat_id(self, value):
-        return _normalize_telegram_chat_id(value)
-
 
 class CourseSerializer(serializers.ModelSerializer):
     # 0–100 oralig'ida tekshiriladi; JSON'da string emas, son sifatida qaytadi.
@@ -46,6 +40,10 @@ class CourseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Course
         fields = '__all__'
+
+    def validate_telegram_chat_id(self, value):
+        return _normalize_telegram_chat_id(value)
+
 
 
 class StudentSerializer(serializers.ModelSerializer):
