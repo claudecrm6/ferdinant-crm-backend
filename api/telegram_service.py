@@ -282,11 +282,46 @@ def _split_into_chunks(lines, header, max_len=3500):
     return chunks
 
 
+def _unique_targets(targets):
+    """Takrorlanmagan (chat_id, thread_id) manzillar, tartibi saqlanadi."""
+    seen, out = set(), []
+    for target in targets:
+        if target not in seen:
+            seen.add(target)
+            out.append(target)
+    return out
+
+
+def _send_to_targets(text, targets):
+    """Matnni har bir manzilga yuboradi. Hammasi muvaffaqiyatli bo'lsa True."""
+    ok = True
+    for chat_id, thread_id in targets:
+        if not send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id):
+            ok = False
+    return ok
+
+
+def _all_group_debt_targets():
+    """Barcha guruhlarning qarzdorlik manzillari (kurs chat'i yoki umumiy manzil)."""
+    from .models import Group, Student
+    targets = [get_debt_target(group) for group in Group.objects.all()]
+    if Student.objects.filter(group__isnull=True).exists():
+        targets.append(get_debt_target(None))
+    return _unique_targets(targets) or [get_debt_target(None)]
+
+
+def _debtor_debt_targets(students):
+    """Qarzdor o'quvchilar biriktirilgan kurslarning qarzdorlik manzillari."""
+    targets = [get_debt_target(student.group) for student in students]
+    return _unique_targets(targets) or [get_debt_target(None)]
+
+
 def send_general_reminder(period):
     """
     Har oyning 5-sanasida (va shundan keyin har 5 kunda) BARCHA o'quvchilarga
-    umumiy to'lov eslatmasini umumiy chatga yuboradi. Bu qarzdorlar ro'yxati
-    emas — barchaga qaratilgan bitta qisqa, chiroyli eslatma xabari.
+    umumiy to'lov eslatmasini yuboradi. Har bir kursning o'z qarzdorlik chat'iga
+    (yoki kursi yo'q bo'lsa umumiy manzilga) bitta marta yuboriladi.
+    Bu qarzdorlar ro'yxati emas — barchaga qaratilgan qisqa eslatma.
     """
     month = month_name_uz(period)
     text = (
@@ -295,19 +330,19 @@ def send_general_reminder(period):
         f"<b>{month}</b> oyi uchun to'lovni amalga oshirishingizni so'raymiz.\n\n"
         "Vaqtida to'lov qilganingiz uchun rahmat!"
     )
-    chat_id, thread_id = get_debt_target(None)
-    return send_telegram_message(text, chat_id=chat_id, message_thread_id=thread_id)
+    return _send_to_targets(text, _all_group_debt_targets())
 
 
 def send_custom_debt_message(text):
     """
-    Admin qo'lda yozgan ogohlantirishni FAQAT qarzdorlar eslatmasi manziliga
-    (get_debt_target) yuboradi. Matn HTML sifatida emas, oddiy matn sifatida
-    yuboriladi (belgilar escape qilinadi).
+    Admin qo'lda yozgan ogohlantirishni qarzdor o'quvchilari bor kurslarning
+    qarzdorlik manzillariga yuboradi (har biriga bir marta). Matn HTML sifatida
+    emas, oddiy matn sifatida yuboriladi (belgilar escape qilinadi).
     """
     import html
-    chat_id, thread_id = get_debt_target(None)
-    return send_telegram_message(html.escape(text), chat_id=chat_id, message_thread_id=thread_id)
+    from .reminders import get_debtor_students
+    targets = _debtor_debt_targets(get_debtor_students())
+    return _send_to_targets(html.escape(text), targets)
 
 
 def send_group_lesson_debtors(group, debtor_students):
