@@ -365,3 +365,8 @@ class TelegramRoutingTests(SimpleTestCase):
         course.telegram_payment_chat_id = '-1008888888888'
         course.telegram_payment_thread_id = 3
         self.assertEqual(ts.payment_target_for_course(course), ('-1008888888888', 3))
+
+    def test_unique_targets_keeps_order_and_drops_duplicates(self):
+        from . import telegram_service as ts
+        targets = [('-1', 5), ('-2', None), ('-1', 5), ('-3', 7)]
+        self.assertEqual(ts._unique_targets(targets), [('-1', 5), ('-2', None), ('-3', 7)])
