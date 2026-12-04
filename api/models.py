@@ -265,6 +265,9 @@ class QuizTest(models.Model):
     pass_score = models.IntegerField(default=0)
     questions = models.JSONField(default=list, blank=True)
     student_ids = models.JSONField(default=list, blank=True)
+    # 'stage' — oraliq/yakuniy to'lov bosqichi bo'yicha;
+    # 'count' — to'lovlar soni bo'yicha (oraliq: 1 ta, yakuniy: 2 ta)
+    payment_rule = models.CharField(max_length=10, default='stage')
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

@@ -25,6 +25,11 @@ TEST_TYPE_ORALIQ = "oraliq"
 TEST_TYPE_YAKUNIY = "yakuniy"
 VALID_TEST_TYPES = ("", TEST_TYPE_ORALIQ, TEST_TYPE_YAKUNIY)
 
+PAYMENT_RULE_STAGE = "stage"
+PAYMENT_RULE_COUNT = "count"
+# 'count' qoidasida talab qilinadigan to'lovlar soni (umumiy, oy cheklovisiz)
+COUNT_REQUIRED = {TEST_TYPE_ORALIQ: 1, TEST_TYPE_YAKUNIY: 2}
+
 ACCESS_TOKEN_SALT = "quiz-access"
 ACCESS_TOKEN_MAX_AGE = 2 * 60 * 60  # 2 soat
 
@@ -38,13 +43,56 @@ def _effective_stage(payment):
     return payment.stage or TEST_TYPE_ORALIQ
 
 
-def evaluate_access(student, test_type):
+def _evaluate_count_rule(student, test_type):
+    """
+    'count' qoidasi: oraliq — kamida 1 ta to'lov, yakuniy — kamida 2 ta to'lov.
+    To'lovlar umumiy sanaladi (oy cheklovisiz).
+    """
+    from django.db.models import Sum
+
+    kind = TEST_TYPE_YAKUNIY if test_type == TEST_TYPE_YAKUNIY else TEST_TYPE_ORALIQ
+    required = COUNT_REQUIRED[kind]
+    payments = Payment.objects.filter(student=student, amount__gt=0)
+    count = payments.count()
+    paid = int(payments.aggregate(total=Sum('amount'))['total'] or 0)
+    obligation = int(student.original_debt or 0)
+
+    details = {
+        "student": student.name,
+        "required_payments": required,
+        "payments_count": count,
+        "paid_amount": paid,
+        "required_amount": obligation,
+        "debt_amount": max(0, obligation - paid),
+        "test_type": kind,
+        "payment_rule": PAYMENT_RULE_COUNT,
+    }
+    kind_label = "Yakuniy" if kind == TEST_TYPE_YAKUNIY else "Oraliq"
+    if count >= required:
+        return {
+            "allowed": True,
+            "code": "ok",
+            "message": f"{kind_label} testga kirish tasdiqlandi.",
+            "details": details,
+        }
+    return {
+        "allowed": False,
+        "code": "payments_required",
+        "message": f"{kind_label} testga kirish uchun kamida {required} ta to'lov qilingan "
+                   f"bo'lishi kerak. Hozircha {count} ta to'lov qayd etilgan.",
+        "details": details,
+    }
+
+
+def evaluate_access(student, test_type, payment_rule=PAYMENT_RULE_STAGE):
     """
     O'quvchining testga kirish huquqini tekshiradi.
 
     Qaytaradi: dict(allowed, code, message, details)
     """
     test_type = test_type or TEST_TYPE_ORALIQ  # turi yo'q bo'lsa oraliq qoidasi
+    if payment_rule == PAYMENT_RULE_COUNT:
+        return _evaluate_count_rule(student, test_type)
     now = timezone.localtime()
     month_name = MONTHS_UZ[now.month - 1]
     year = now.year
@@ -113,8 +161,13 @@ def evaluate_access(student, test_type):
 
 
 # ===================== KIRISH TOKENI =====================
-def make_access_token(student, test_type, user):
-    payload = {"s": student.id, "t": test_type or "", "u": user.id if user else None}
+def make_access_token(student, test_type, user, payment_rule=PAYMENT_RULE_STAGE):
+    payload = {
+        "s": student.id,
+        "t": test_type or "",
+        "r": payment_rule or PAYMENT_RULE_STAGE,
+        "u": user.id if user else None,
+    }
     return signing.dumps(payload, salt=ACCESS_TOKEN_SALT)
 
 

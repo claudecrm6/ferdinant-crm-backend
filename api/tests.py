@@ -4,7 +4,7 @@ from django.test import TestCase, SimpleTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from .models import CRMUser, CRMSession, Group, Student, Payment
+from .models import CRMUser, CRMSession, Group, Student, Payment, QuizTest
 from .test_access import MONTHS_UZ, evaluate_access, make_access_token
 
 
@@ -298,11 +298,11 @@ class QuizTestStorageTests(TestCase):
         self.assertEqual(len(listed), 1)
         self.assertEqual(listed[0]["settings"]["passScore"], 1)
 
-    def test_other_user_does_not_see_test(self):
+    def test_other_user_sees_shared_test(self):
         self.client.post("/api/quiz-tests/", self.payload(), format="json")
         c = APIClient()
         c.cookies["crm_session"] = self.other_session.token
-        self.assertEqual(c.get("/api/quiz-tests/").data, [])
+        self.assertEqual(len(c.get("/api/quiz-tests/").data), 1)
 
     def test_update_and_delete(self):
         tid = self.client.post("/api/quiz-tests/", self.payload(), format="json").data["id"]
@@ -316,7 +316,7 @@ class QuizTestStorageTests(TestCase):
         tid = self.client.post("/api/quiz-tests/", self.payload(), format="json").data["id"]
         c = APIClient()
         c.cookies["crm_session"] = self.other_session.token
-        self.assertEqual(c.delete(f"/api/quiz-tests/{tid}/").status_code, 404)
+        self.assertEqual(c.delete(f"/api/quiz-tests/{tid}/").status_code, 403)
 
     def test_invalid_payload_rejected(self):
         bad = self.payload()
@@ -370,3 +370,81 @@ class TelegramRoutingTests(SimpleTestCase):
         from . import telegram_service as ts
         targets = [('-1', 5), ('-2', None), ('-1', 5), ('-3', 7)]
         self.assertEqual(ts._unique_targets(targets), [('-1', 5), ('-2', None), ('-3', 7)])
+
+
+class QuizCountRuleTests(TestCase):
+    """'count' qoidasi: oraliq — 1 ta to'lov, yakuniy — 2 ta to'lov (umumiy)."""
+
+    def setUp(self):
+        self.user = CRMUser.objects.create(username="teacher3", password_hash="x")
+        self.session = CRMSession.objects.create(user=self.user)
+        self.group = Group.objects.create(user=self.user, name="G3", price=500000)
+        self.student = Student.objects.create(
+            name="Vali", group=self.group, original_debt=500000, paid_amount=0
+        )
+        self.oraliq = QuizTest.objects.create(
+            name="Savodxonlik oraliq", type="oraliq", payment_rule="count",
+            questions=[{"question": "q", "answer": "a", "options": ["a", "b"]}],
+        )
+        self.yakuniy = QuizTest.objects.create(
+            name="Savodxonlik yakuniy", type="yakuniy", payment_rule="count",
+            questions=[{"question": "q", "answer": "a", "options": ["a", "b"]}],
+        )
+        self.client = APIClient()
+        self.client.cookies["crm_session"] = self.session.token
+
+    def pay(self, amount, month="Yanvar"):
+        Payment.objects.create(
+            owner=self.user, student=self.student, amount=amount,
+            month=month, year=2026, date="2026-01-01", stage="",
+        )
+
+    def check(self, test):
+        return self.client.post(
+            "/api/tests/check-access/",
+            {"student_id": self.student.id, "test_id": test.id},
+            format="json",
+        )
+
+    def test_oraliq_denied_without_payment(self):
+        r = self.check(self.oraliq)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.data["code"], "payments_required")
+
+    def test_oraliq_allowed_with_one_payment(self):
+        self.pay(100000)
+        self.assertEqual(self.check(self.oraliq).status_code, 200)
+
+    def test_yakuniy_denied_with_one_payment(self):
+        self.pay(100000)
+        r = self.check(self.yakuniy)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.data["code"], "payments_required")
+
+    def test_yakuniy_allowed_with_two_payments(self):
+        self.pay(100000)
+        self.pay(100000, month="Fevral")
+        self.assertEqual(self.check(self.yakuniy).status_code, 200)
+
+    def test_payments_count_across_months(self):
+        # oy cheklovisiz: o'tgan oydagi to'lov ham sanaladi
+        self.pay(100000, month="Dekabr")
+        self.assertEqual(self.check(self.oraliq).status_code, 200)
+
+    def test_test_id_overrides_client_type(self):
+        # Mijoz test_type=oraliq yuborsa ham, serverdagi yakuniy test yakuniy qoidasida tekshiriladi
+        self.pay(100000)
+        r = self.client.post(
+            "/api/tests/check-access/",
+            {"student_id": self.student.id, "test_id": self.yakuniy.id, "test_type": "oraliq"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 403)
+
+    def test_unknown_test_id_returns_404(self):
+        r = self.client.post(
+            "/api/tests/check-access/",
+            {"student_id": self.student.id, "test_id": 999999},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 404)

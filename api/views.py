@@ -967,6 +967,16 @@ def test_check_access(request):
                          'message': "Avval tizimga kiring."}, status=401)
 
     test_type = str(request.data.get('test_type') or '').strip().lower()
+    payment_rule = test_access.PAYMENT_RULE_STAGE
+    test_id = request.data.get('test_id')
+    if test_id not in (None, ''):
+        # Tur va to'lov qoidasi serverdagi testdan olinadi — mijoz o'zgartira olmaydi
+        quiz = QuizTest.objects.filter(pk=int(test_id)).first() if str(test_id).isdigit() else None
+        if not quiz:
+            return Response({'allowed': False, 'code': 'test_not_found',
+                             'message': "Test topilmadi."}, status=404)
+        test_type = (quiz.type or '').strip().lower()
+        payment_rule = quiz.payment_rule
     if test_type not in test_access.VALID_TEST_TYPES:
         return Response({'allowed': False, 'code': 'bad_test_type',
                          'message': "Test turi noto'g'ri."}, status=400)
@@ -988,9 +998,9 @@ def test_check_access(request):
         return Response({'allowed': False, 'code': 'forbidden',
                          'message': "Bu o'quvchi sizga tegishli emas."}, status=403)
 
-    result = test_access.evaluate_access(student, test_type)
+    result = test_access.evaluate_access(student, test_type, payment_rule)
     if result['allowed']:
-        result['access_token'] = test_access.make_access_token(student, test_type, user)
+        result['access_token'] = test_access.make_access_token(student, test_type, user, payment_rule)
         return Response(result)
     return Response(result, status=403)
 
@@ -1021,7 +1031,8 @@ def telegram_send_quiz_result(request):
     if not student:
         return Response({'ok': False, 'code': 'student_not_found',
                          'error': "O'quvchi topilmadi."}, status=404)
-    result = test_access.evaluate_access(student, payload.get('t', ''))
+    result = test_access.evaluate_access(student, payload.get('t', ''),
+                                         payload.get('r', test_access.PAYMENT_RULE_STAGE))
     if not result['allowed']:
         return Response({'ok': False, 'code': result['code'],
                          'error': result['message']}, status=403)
@@ -1091,6 +1102,7 @@ def _quiz_test_to_json(t):
         },
         "questions": t.questions,
         "studentIds": t.student_ids,
+        "paymentRule": t.payment_rule,
     }
 
 
@@ -1129,6 +1141,7 @@ def _parse_quiz_test_payload(data):
         'pass_score': _int(settings.get('passScore'), 0),
         'questions': questions,
         'student_ids': [_int(x, None) for x in student_ids if _int(x, None) is not None],
+        'payment_rule': data.get('paymentRule') if data.get('paymentRule') in ('stage', 'count') else 'stage',
     }
     return fields, None
 
@@ -1146,7 +1159,8 @@ class QuizTestViewSet(viewsets.ViewSet):
         user, err = self._user_or_401(request)
         if err:
             return err
-        tests = QuizTest.objects.filter(user=user).order_by('id')
+        # Testlar hamma foydalanuvchilarga ko'rinadi
+        tests = QuizTest.objects.order_by('id')
         return Response([_quiz_test_to_json(t) for t in tests])
 
     def create(self, request):
@@ -1163,9 +1177,11 @@ class QuizTestViewSet(viewsets.ViewSet):
         user, err = self._user_or_401(request)
         if err:
             return err
-        test = QuizTest.objects.filter(pk=pk, user=user).first()
+        test = QuizTest.objects.filter(pk=pk).first()
         if not test:
             return Response({'error': "Test topilmadi."}, status=404)
+        if not (test.user_id == user.id or is_admin(user)):
+            return Response({'error': "Faqat test egasi yoki admin o'zgartira oladi."}, status=403)
         fields, error = _parse_quiz_test_payload(request.data)
         if error:
             return Response({'error': error}, status=400)
@@ -1178,9 +1194,12 @@ class QuizTestViewSet(viewsets.ViewSet):
         user, err = self._user_or_401(request)
         if err:
             return err
-        deleted, _ = QuizTest.objects.filter(pk=pk, user=user).delete()
-        if not deleted:
+        test = QuizTest.objects.filter(pk=pk).first()
+        if not test:
             return Response({'error': "Test topilmadi."}, status=404)
+        if not (test.user_id == user.id or is_admin(user)):
+            return Response({'error': "Faqat test egasi yoki admin o'chira oladi."}, status=403)
+        test.delete()
         return Response(status=204)
 
 
